@@ -37,8 +37,7 @@ func GetNoteWeb(ctx *models.ExtractorContext, noteID string) (*NoteDetail, error
 	pageURL := ctx.ContentURL
 	pageURL = strings.ReplaceAll(pageURL, "/discovery/item/", "/explore/")
 
-	cookies := util.GetExtractorCookies("xiaohongshu")
-	if len(cookies) == 0 {
+	if len(ctx.HTTPClient.Cookies) == 0 {
 		ctx.Warnf("no cookies found in private/cookies/xiaohongshu.txt — requests may fail")
 	}
 
@@ -47,7 +46,6 @@ func GetNoteWeb(ctx *models.ExtractorContext, noteID string) (*NoteDetail, error
 		pageURL,
 		&networking.RequestParams{
 			Headers: webHeaders,
-			Cookies: cookies,
 		},
 	)
 	if err != nil {

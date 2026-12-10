@@ -23,8 +23,9 @@ func NewHTTPClient(options *NewHTTPClientOptions) *HTTPClient {
 			logger.L.Warnf("invalid proxy URL: %v", err)
 		} else {
 			client.Client = &http.Client{
-				Transport: NewTransportWithProxy(proxyURL),
-				Timeout:   defaultTimeout,
+				Transport:     NewTransportWithProxy(proxyURL),
+				Timeout:       defaultTimeout,
+				CheckRedirect: checkRedirect,
 			}
 			client.Proxy = options.Proxy
 		}
@@ -33,8 +34,9 @@ func NewHTTPClient(options *NewHTTPClientOptions) *HTTPClient {
 		client.EdgeProxy = options.EdgeProxy
 	case options.DisableProxy:
 		client.Client = &http.Client{
-			Transport: NewTransportNoProxyFromEnv(),
-			Timeout:   defaultTimeout,
+			Transport:     NewTransportNoProxyFromEnv(),
+			Timeout:       defaultTimeout,
+			CheckRedirect: checkRedirect,
 		}
 		client.DisableProxy = true
 	}
@@ -52,8 +54,9 @@ func DefaultHTTPClient(options *NewHTTPClientOptions) *HTTPClient {
 	}
 	return &HTTPClient{
 		Client: &http.Client{
-			Transport: NewTransport(),
-			Timeout:   defaultTimeout,
+			Transport:     NewTransport(),
+			Timeout:       defaultTimeout,
+			CheckRedirect: checkRedirect,
 		},
 		Headers: options.Headers,
 		Cookies: options.Cookies,
@@ -79,8 +82,9 @@ func (c *HTTPClient) AsDownloadClient() *HTTPClient {
 		client.DisableProxy = true
 	}
 	client.Client = &http.Client{
-		Transport: transport,
-		Timeout:   0,
+		Transport:     transport,
+		Timeout:       0,
+		CheckRedirect: checkRedirect,
 	}
 	return client
 }

@@ -35,6 +35,9 @@ func (client *HTTPClient) FetchWithContext(
 		params = &RequestParams{}
 	}
 
+	if !hasHeader(params.Headers, "Cookie") {
+		ctx = context.WithValue(ctx, redirectCookiesKey{}, client.Cookies)
+	}
 	req, err := http.NewRequestWithContext(ctx, method, url, params.Body)
 	if err != nil {
 		return nil, err
