@@ -79,6 +79,7 @@ var (
 		"Sec-Fetch-Mode":     "navigate",
 		"Sec-Fetch-Site":     "none",
 		"Sec-Fetch-User":     "?1",
+		"Cookie":             "",
 	}
 
 	gqlHeaders = map[string]string{
@@ -529,7 +530,7 @@ func GetCDNURL(contentURL string) (string, error) {
 }
 
 func getGQLSession(ctx *models.ExtractorContext) (string, []*http.Cookie, error) {
-	resp, err := ctx.FetchWithoutCookies(
+	resp, err := ctx.Fetch(
 		http.MethodGet, "https://www.instagram.com/",
 		&networking.RequestParams{
 			Headers: homeHeaders,
@@ -581,16 +582,18 @@ func GetGQLData(ctx *models.ExtractorContext) (*PolarisMedia, error) {
 	graphHeaders := maps.Clone(gqlHeaders)
 	graphHeaders["Referer"] = "https://www.instagram.com/p/" + ctx.ContentID + "/"
 	graphHeaders["X-FB-LSD"] = lsd
+	sessionCookies := make([]string, 0, len(cookies))
 	for _, cookie := range cookies {
 		if cookie.Name == "csrftoken" {
 			graphHeaders["X-CSRFToken"] = cookie.Value
 		}
+		sessionCookies = append(sessionCookies, cookie.Name+"="+cookie.Value)
 	}
-	resp, err := ctx.FetchWithoutCookies(
+	graphHeaders["Cookie"] = strings.Join(sessionCookies, "; ")
+	resp, err := ctx.Fetch(
 		http.MethodPost, graphQLEndpoint,
 		&networking.RequestParams{
 			Headers: graphHeaders,
-			Cookies: cookies,
 			Body:    strings.NewReader(formData.Encode()),
 		},
 	)

@@ -114,23 +114,6 @@ func (ctx *ExtractorContext) Fetch(
 	)
 }
 
-// Fetch with no extractor cookies
-func (ctx *ExtractorContext) FetchWithoutCookies(
-	method string,
-	url string,
-	params *networking.RequestParams,
-) (*http.Response, error) {
-	client := *ctx.HTTPClient
-	client.Cookies = nil
-	if params == nil {
-		params = &networking.RequestParams{}
-	}
-	return client.FetchWithContext(
-		ctx.Context, method,
-		url, params,
-	)
-}
-
 func (ctx *ExtractorContext) FetchLocation(
 	url string,
 	params *networking.RequestParams,

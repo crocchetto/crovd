@@ -326,7 +326,7 @@ func GetPostFromIGram(ctx *models.ExtractorContext) (*IGramResponse, error) {
 	}
 	maps.Copy(headers, igramHeaders)
 
-	resp, err := ctx.FetchWithoutCookies(
+	resp, err := ctx.Fetch(
 		http.MethodPost, apiURL,
 		&networking.RequestParams{
 			Body:    payload,
@@ -368,7 +368,7 @@ func GetStoryFromIGram(ctx *models.ExtractorContext) (*IGramStoryResponse, error
 	}
 	maps.Copy(headers, igramHeaders)
 
-	resp, err := ctx.FetchWithoutCookies(
+	resp, err := ctx.Fetch(
 		http.MethodPost, apiURL,
 		&networking.RequestParams{
 			Body:    payload,
