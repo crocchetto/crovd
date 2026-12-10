@@ -324,8 +324,8 @@ func GetPostFromIGram(ctx *models.ExtractorContext) (*IGramResponse, error) {
 	}
 	maps.Copy(headers, igramHeaders)
 
-	resp, err := igramFetch(
-		ctx, apiURL,
+	resp, err := ctx.FetchWithoutCookies(
+		http.MethodPost, apiURL,
 		&networking.RequestParams{
 			Body:    payload,
 			Headers: headers,
@@ -366,8 +366,8 @@ func GetStoryFromIGram(ctx *models.ExtractorContext) (*IGramStoryResponse, error
 	}
 	maps.Copy(headers, igramHeaders)
 
-	resp, err := igramFetch(
-		ctx, apiURL,
+	resp, err := ctx.FetchWithoutCookies(
+		http.MethodPost, apiURL,
 		&networking.RequestParams{
 			Body:    payload,
 			Headers: headers,
@@ -392,18 +392,4 @@ func GetStoryFromIGram(ctx *models.ExtractorContext) (*IGramStoryResponse, error
 	}
 
 	return &story, nil
-}
-
-// no cookies for you (why wasn't this implemented sooner?)
-func igramFetch(
-	ctx *models.ExtractorContext,
-	url string,
-	params *networking.RequestParams,
-) (*http.Response, error) {
-	client := *ctx.HTTPClient
-	client.Cookies = nil
-	return client.FetchWithContext(
-		ctx.Context, http.MethodPost,
-		url, params,
-	)
 }

@@ -59,7 +59,7 @@ func GetHLSFormats(
 
 // last resort
 func GetVxRedditPage(ctx *models.ExtractorContext) (*goquery.Document, error) {
-	resp, err := ctx.Fetch(
+	resp, err := ctx.FetchWithoutCookies(
 		http.MethodGet,
 		vxRedditBase+ctx.MatchGroups["slug"]+"/",
 		&networking.RequestParams{
