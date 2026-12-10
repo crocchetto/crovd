@@ -28,13 +28,12 @@ var Extractor = &models.Extractor{
 
 	GetFunc: func(ctx *models.ExtractorContext) (*models.ExtractorResponse, error) {
 		// method 1: get media from GQL web API
-		// disabled for now since idk how to make it work properly
-		// media, err1 := GetGQLMedia(ctx)
-		// if err1 == nil {
-		// 	return &models.ExtractorResponse{
-		// 		Media: media,
-		// 	}, nil
-		// }
+		media, err1 := GetGQLMedia(ctx)
+		if err1 == nil {
+			return &models.ExtractorResponse{
+				Media: media,
+			}, nil
+		}
 		// method 2: get media from embed page
 		media, err2 := GetEmbedMedia(ctx)
 		if err2 == nil {
@@ -49,7 +48,7 @@ var Extractor = &models.Extractor{
 				Media: media,
 			}, nil
 		}
-		return nil, fmt.Errorf("all methods failed: %w; %w", err2, err3)
+		return nil, fmt.Errorf("all methods failed: %w; %w; %w", err1, err2, err3)
 	},
 }
 
@@ -113,11 +112,14 @@ var ShareURLExtractor = &models.Extractor{
 }
 
 func GetGQLMedia(ctx *models.ExtractorContext) (*models.Media, error) {
-	graphData, err := GetGQLData(ctx)
+	polaris, err := GetGQLData(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get graph data: %w", err)
 	}
-	return ParseGQLMedia(ctx, graphData.ShortcodeMedia)
+	if polaris.IfNotGatedLoggedOut == nil {
+		return nil, fmt.Errorf("media not available in graph data (%s)", polaris.Typename)
+	}
+	return ParseV1Media(ctx, polaris.IfNotGatedLoggedOut)
 }
 
 func GetEmbedMedia(ctx *models.ExtractorContext) (*models.Media, error) {

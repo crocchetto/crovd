@@ -3,13 +3,13 @@ package instagram
 import (
 	"bytes"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
-	"math/big"
+	"maps"
+	"math"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -29,8 +29,9 @@ import (
 )
 
 const (
-	graphQLEndpoint = "https://www.instagram.com/graphql/query/"
-	polarisAction   = "PolarisPostActionLoadPostQueryQuery"
+	graphQLEndpoint = "https://www.instagram.com/api/graphql"
+	polarisAction   = "PolarisLoggedOutDesktopWWWPostRootContentQuery"
+	polarisDocID    = "27130156389949648"
 
 	igramHostname = "api-wh.igram.world"
 	igramAPIBase  = "api.igram.world"
@@ -48,6 +49,8 @@ var (
 		`new ServerJS\(\)\);s\.handle\(({.*})\);requireLazy`)
 	jsonScriptPattern = regexp.MustCompile(
 		`(?s)<script type="application/json"[^>]*>(.*?)</script>`)
+	lsdPattern = regexp.MustCompile(
+		`\["LSD",\[\],\{"token":"([^"]+)"`)
 
 	webHeaders = map[string]string{
 		"Accept":                    "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
@@ -63,6 +66,38 @@ var (
 		"Sec-Fetch-Site":            "none",
 		"Sec-Fetch-User":            "?1",
 		"Upgrade-Insecure-Requests": "1",
+	}
+
+	homeHeaders = map[string]string{
+		"User-Agent":         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+		"Accept":             "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+		"Accept-Language":    "en-US,en;q=0.9",
+		"Sec-Ch-Ua":          `"Not_A Brand";v="8", "Chromium";v="120", "Google Chrome";v="120"`,
+		"Sec-Ch-Ua-Mobile":   "?0",
+		"Sec-Ch-Ua-Platform": `"macOS"`,
+		"Sec-Fetch-Dest":     "document",
+		"Sec-Fetch-Mode":     "navigate",
+		"Sec-Fetch-Site":     "none",
+		"Sec-Fetch-User":     "?1",
+	}
+
+	gqlHeaders = map[string]string{
+		"User-Agent":         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+		"X-IG-App-ID":        "936619743392459",
+		"X-ASBD-ID":          "359341",
+		"X-IG-WWW-Claim":     "0",
+		"Origin":             "https://www.instagram.com",
+		"Accept":             "*/*",
+		"Accept-Language":    "en-US,en;q=0.9",
+		"Sec-Ch-Ua":          `"Not_A Brand";v="8", "Chromium";v="120", "Google Chrome";v="120"`,
+		"Sec-Ch-Ua-Mobile":   "?0",
+		"Sec-Ch-Ua-Platform": `"macOS"`,
+		"Sec-Fetch-Dest":     "empty",
+		"Sec-Fetch-Mode":     "cors",
+		"Sec-Fetch-Site":     "same-origin",
+		"X-Requested-With":   "XMLHttpRequest",
+		"Content-Type":       "application/x-www-form-urlencoded",
+		"X-FB-Friendly-Name": polarisAction,
 	}
 
 	igramHeaders = map[string]string{
@@ -256,6 +291,19 @@ func MediaIDToShortcode(mediaID string) (string, error) {
 		id /= 64
 	}
 	return string(shortcode), nil
+}
+
+func ShortcodeToMediaID(shortcode string) (string, error) {
+	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+	var id uint64
+	for _, c := range shortcode {
+		i := strings.IndexRune(alphabet, c)
+		if i < 0 || id > (math.MaxUint64-uint64(i))/64 {
+			return "", fmt.Errorf("invalid shortcode: %s", shortcode)
+		}
+		id = id*64 + uint64(i)
+	}
+	return strconv.FormatUint(id, 10), nil
 }
 
 func bestFromSrcset(srcset string) string {
@@ -480,22 +528,47 @@ func GetCDNURL(contentURL string) (string, error) {
 	return cdnURL, nil
 }
 
-func GetGQLData(ctx *models.ExtractorContext) (*GraphQLData, error) {
-	graphHeaders, body, err := BuildGQLData()
+func getGQLSession(ctx *models.ExtractorContext) (string, []*http.Cookie, error) {
+	resp, err := ctx.FetchWithoutCookies(
+		http.MethodGet, "https://www.instagram.com/",
+		&networking.RequestParams{
+			Headers: homeHeaders,
+		},
+	)
 	if err != nil {
-		return nil, fmt.Errorf("failed to build GQL data: %w", err)
+		return "", nil, fmt.Errorf("failed to send request: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return "", nil, fmt.Errorf("invalid response code: %s", resp.Status)
+	}
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return "", nil, fmt.Errorf("failed to read response body: %w", err)
+	}
+	match := lsdPattern.FindSubmatch(body)
+	if match == nil {
+		return "", nil, fmt.Errorf("lsd token not found")
+	}
+	return string(match[1]), resp.Cookies(), nil
+}
+
+func GetGQLData(ctx *models.ExtractorContext) (*PolarisMedia, error) {
+	mediaID, err := ShortcodeToMediaID(ctx.ContentID)
+	if err != nil {
+		return nil, err
+	}
+	lsd, cookies, err := getGQLSession(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get session: %w", err)
 	}
 	formData := url.Values{}
-	for key, value := range body {
-		formData.Set(key, value)
-	}
+	formData.Set("lsd", lsd)
 	formData.Set("fb_api_caller_class", "RelayModern")
 	formData.Set("fb_api_req_friendly_name", polarisAction)
 	variables := map[string]any{
-		"shortcode":               ctx.ContentID,
-		"fetch_tagged_user_count": nil,
-		"hoisted_comment_id":      nil,
-		"hoisted_reply_id":        nil,
+		"media_id": mediaID,
 	}
 	variablesJSON, err := sonic.ConfigFastest.Marshal(variables)
 	if err != nil {
@@ -503,16 +576,21 @@ func GetGQLData(ctx *models.ExtractorContext) (*GraphQLData, error) {
 	}
 	formData.Set("variables", string(variablesJSON))
 	formData.Set("server_timestamps", "true")
-	formData.Set("doc_id", "8845758582119845") // idk what this is
+	formData.Set("doc_id", polarisDocID)
 
-	for key, value := range webHeaders {
-		graphHeaders[key] = value
+	graphHeaders := maps.Clone(gqlHeaders)
+	graphHeaders["Referer"] = "https://www.instagram.com/p/" + ctx.ContentID + "/"
+	graphHeaders["X-FB-LSD"] = lsd
+	for _, cookie := range cookies {
+		if cookie.Name == "csrftoken" {
+			graphHeaders["X-CSRFToken"] = cookie.Value
+		}
 	}
-	resp, err := ctx.Fetch(
-		http.MethodPost,
-		graphQLEndpoint,
+	resp, err := ctx.FetchWithoutCookies(
+		http.MethodPost, graphQLEndpoint,
 		&networking.RequestParams{
 			Headers: graphHeaders,
+			Cookies: cookies,
 			Body:    strings.NewReader(formData.Encode()),
 		},
 	)
@@ -534,86 +612,10 @@ func GetGQLData(ctx *models.ExtractorContext) (*GraphQLData, error) {
 	if response.Data == nil {
 		return nil, fmt.Errorf("data is nil")
 	}
-	if response.Status != "ok" {
-		return nil, fmt.Errorf("status is not ok: %s", response.Status)
+	if response.Data.PolarisMedia == nil {
+		return nil, fmt.Errorf("xig_polaris_media is nil")
 	}
-	if response.Data.ShortcodeMedia == nil {
-		return nil, fmt.Errorf("shortcode_media is nil")
-	}
-	return response.Data, nil
-}
-
-func BuildGQLData() (map[string]string, map[string]string, error) {
-	const (
-		domain                = "www"
-		requestID             = "b"
-		clientCapabilityGrade = "EXCELLENT"
-		sessionInternalID     = "7436540909012459023"
-		apiVersion            = "1"
-		rolloutHash           = "1019933358"
-		appID                 = "936619743392459"
-		bloksVersionID        = "6309c8d03d8a3f47a1658ba38b304a3f837142ef5f637ebf1f8f52d4b802951e"
-		asbdID                = "129477"
-		hiddenState           = "20126.HYP:instagram_web_pkg.2.1...0"
-		loggedIn              = "0"
-		cometRequestID        = "7"
-		appVersion            = "0"
-		pixelRatio            = "2"
-		buildType             = "trunk"
-	)
-	session := "::" + util.RandomAlphaString(6)
-	sessionData := util.RandomBase64(8)
-	csrfToken := util.RandomBase64(32)
-	deviceID := util.RandomBase64(24)
-	machineID := util.RandomBase64(24)
-	dynamicFlags := util.RandomBase64(154)
-	clientSessionRnd := util.RandomBase64(154)
-	jazoestBig, err := rand.Int(rand.Reader, big.NewInt(10000))
-	if err != nil {
-		return nil, nil, fmt.Errorf("failed to generate jazoest: %w", err)
-	}
-	jazoest := strconv.FormatInt(jazoestBig.Int64()+1, 10)
-	timestamp := strconv.FormatInt(time.Now().Unix(), 10)
-	cookies := []string{
-		"csrftoken=" + csrfToken,
-		"ig_did=" + deviceID,
-		"wd=1280x720",
-		"dpr=2",
-		"mid=" + machineID,
-		"ig_nrcb=1",
-	}
-	headers := map[string]string{
-		"x-ig-app-id":        appID,
-		"X-FB-LSD":           sessionData,
-		"X-CSRFToken":        csrfToken,
-		"X-Bloks-Version-Id": bloksVersionID,
-		"x-asbd-id":          asbdID,
-		"cookie":             strings.Join(cookies, "; "),
-		"Content-Type":       "application/x-www-form-urlencoded",
-		"X-FB-Friendly-Name": polarisAction,
-	}
-	body := map[string]string{
-		"__d":         domain,
-		"__a":         apiVersion,
-		"__s":         session,
-		"__hs":        hiddenState,
-		"__req":       requestID,
-		"__ccg":       clientCapabilityGrade,
-		"__rev":       rolloutHash,
-		"__hsi":       sessionInternalID,
-		"__dyn":       dynamicFlags,
-		"__csr":       clientSessionRnd,
-		"__user":      loggedIn,
-		"__comet_req": cometRequestID,
-		"libav":       appVersion,
-		"dpr":         pixelRatio,
-		"lsd":         sessionData,
-		"jazoest":     jazoest,
-		"__spin_r":    rolloutHash,
-		"__spin_b":    buildType,
-		"__spin_t":    timestamp,
-	}
-	return headers, body, nil
+	return response.Data.PolarisMedia, nil
 }
 
 func GetBestCandidate(candidates []*Candidates) *Candidates {

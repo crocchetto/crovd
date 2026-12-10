@@ -1,13 +1,11 @@
 package instagram
 
 type GraphQLResponse struct {
-	Data   *GraphQLData `json:"data"`
-	Status string       `json:"status"`
+	Data *GraphQLData `json:"data"`
 }
 
 type GraphQLData struct {
-	ShortcodeMedia *Media       `json:"xdt_shortcode_media"`
-	WebInfo        *V1MediaInfo `json:"xdt_api__v1__media__shortcode__web_info"`
+	PolarisMedia *PolarisMedia `json:"xig_polaris_media"`
 }
 
 type V1MediaInfo struct {
