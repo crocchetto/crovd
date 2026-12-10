@@ -39,7 +39,7 @@ func NewHTTPClient(options *NewHTTPClientOptions) *HTTPClient {
 		client.DisableProxy = true
 	}
 	if options.Impersonate {
-		client.Client = NewChromeClient()
+		impersonate(client)
 	}
 
 	client.DownloadProxy = options.DownloadProxy
