@@ -44,11 +44,14 @@ func (client *HTTPClient) FetchWithContext(
 	for k, v := range client.Headers {
 		req.Header.Set(k, v)
 	}
-	for _, cookie := range client.Cookies {
+	for _, cookie := range cookiesForURL(client.Cookies, req.URL) {
 		req.AddCookie(cookie)
 	}
 	for k, v := range params.Headers {
 		req.Header.Set(k, v)
+	}
+	if req.Header.Get("Cookie") == "" {
+		req.Header.Del("Cookie")
 	}
 	for _, cookie := range params.Cookies {
 		req.AddCookie(cookie)
