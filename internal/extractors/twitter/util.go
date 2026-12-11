@@ -149,6 +149,7 @@ func SyndicationToken(tweetID string) string {
 	if err != nil {
 		return ""
 	}
+	// float64() avoids FMA on arm64, same result as js
 	token := jsToString36(float64(float64(id/1e15) * math.Pi))
 	return strings.NewReplacer("0", "", ".", "").Replace(token)
 }
@@ -167,6 +168,7 @@ func jsToString36(value float64) string {
 	for fraction >= delta {
 		delta *= radix
 		var digit float64
+		// float64(): no FMA
 		digit, fraction = math.Modf(float64(fraction * radix))
 		fractionDigits = append(fractionDigits, int(digit))
 		needsRounding := fraction > 0.5 || (fraction == 0.5 && int(digit)&1 == 1)
