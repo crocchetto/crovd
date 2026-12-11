@@ -28,8 +28,15 @@ type V1Caption struct {
 }
 
 type PolarisMedia struct {
-	Typename            string  `json:"__typename"`
-	IfNotGatedLoggedOut *V1Item `json:"if_not_gated_logged_out"`
+	Typename            string        `json:"__typename"`
+	GatingRuling        *GatingRuling `json:"gating_ruling"`
+	IfNotGatedLoggedOut *V1Item       `json:"if_not_gated_logged_out"`
+}
+
+type GatingRuling struct {
+	GatingType  int    `json:"gating_type"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
 }
 
 type ContextJSON struct {

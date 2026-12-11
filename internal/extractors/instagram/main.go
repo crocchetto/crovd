@@ -34,12 +34,18 @@ var Extractor = &models.Extractor{
 				Media: media,
 			}, nil
 		}
+		if errors.Is(err1, util.ErrAgeRestricted) {
+			return getAgeRestrictedMedia(ctx, err1)
+		}
 		// method 2: get media from embed page
 		media, err2 := GetEmbedMedia(ctx)
 		if err2 == nil {
 			return &models.ExtractorResponse{
 				Media: media,
 			}, nil
+		}
+		if errors.Is(err2, util.ErrAgeRestricted) {
+			return getAgeRestrictedMedia(ctx, fmt.Errorf("%w; %w", err1, err2))
 		}
 		// method 3: get media from 3rd party service (unlikely) (oh my god)
 		media, err3 := GetIGramPost(ctx)
@@ -121,10 +127,29 @@ func GetGQLMedia(ctx *models.ExtractorContext) (*models.Media, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to get graph data: %w", err)
 	}
-	if polaris.IfNotGatedLoggedOut == nil {
-		return nil, fmt.Errorf("media not available in graph data (%s)", polaris.Typename)
+	media, err := ParsePolarisMedia(ctx, polaris)
+	if err != nil {
+		return nil, fmt.Errorf("graph data: %w", err)
 	}
-	return ParseV1Media(ctx, polaris.IfNotGatedLoggedOut)
+	return media, nil
+}
+
+func getAgeRestrictedMedia(ctx *models.ExtractorContext, err error) (*models.ExtractorResponse, error) {
+	media, v1Err := GetV1Media(ctx)
+	if v1Err != nil {
+		return nil, fmt.Errorf("%w; %w", err, v1Err)
+	}
+	return &models.ExtractorResponse{
+		Media: media,
+	}, nil
+}
+
+func GetV1Media(ctx *models.ExtractorContext) (*models.Media, error) {
+	item, err := GetV1Data(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get v1 data: %w", err)
+	}
+	return ParseV1Media(ctx, item)
 }
 
 func GetEmbedMedia(ctx *models.ExtractorContext) (*models.Media, error) {
@@ -221,10 +246,11 @@ func GetPostPageMedia(ctx *models.ExtractorContext) (*models.Media, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse post page: %w", err)
 	}
-	if polaris.IfNotGatedLoggedOut == nil {
-		return nil, fmt.Errorf("media not available in post page (%s)", polaris.Typename)
+	media, err := ParsePolarisMedia(ctx, polaris)
+	if err != nil {
+		return nil, fmt.Errorf("post page: %w", err)
 	}
-	return ParseV1Media(ctx, polaris.IfNotGatedLoggedOut)
+	return media, nil
 }
 
 func GetIGramPost(ctx *models.ExtractorContext) (*models.Media, error) {

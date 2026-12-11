@@ -32,6 +32,9 @@ const (
 	graphQLEndpoint = "https://www.instagram.com/api/graphql"
 	polarisAction   = "PolarisLoggedOutDesktopWWWPostRootContentQuery"
 	polarisDocID    = "27130156389949648"
+	v1MediaEndpoint = "https://www.instagram.com/api/v1/media/"
+
+	gatingAgeRestricted = 3
 
 	igramHostname = "api-wh.igram.world"
 	igramAPIBase  = "api.igram.world"
@@ -100,6 +103,23 @@ var (
 		"X-Requested-With":   "XMLHttpRequest",
 		"Content-Type":       "application/x-www-form-urlencoded",
 		"X-FB-Friendly-Name": polarisAction,
+	}
+
+	v1Headers = map[string]string{
+		"User-Agent":         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+		"X-IG-App-ID":        "936619743392459",
+		"X-ASBD-ID":          "359341",
+		"X-IG-WWW-Claim":     "0",
+		"Origin":             "https://www.instagram.com",
+		"Accept":             "*/*",
+		"Accept-Language":    "en-US,en;q=0.9",
+		"Sec-Ch-Ua":          `"Not_A Brand";v="8", "Chromium";v="120", "Google Chrome";v="120"`,
+		"Sec-Ch-Ua-Mobile":   "?0",
+		"Sec-Ch-Ua-Platform": `"macOS"`,
+		"Sec-Fetch-Dest":     "empty",
+		"Sec-Fetch-Mode":     "cors",
+		"Sec-Fetch-Site":     "same-origin",
+		"X-Requested-With":   "XMLHttpRequest",
 	}
 
 	igramHeaders = map[string]string{
@@ -353,6 +373,17 @@ func ParsePostPage(body []byte) (*PolarisMedia, error) {
 		return &media, nil
 	}
 	return nil, fmt.Errorf("xig_polaris_media not found")
+}
+
+// xig_polaris_media
+func ParsePolarisMedia(ctx *models.ExtractorContext, polaris *PolarisMedia) (*models.Media, error) {
+	if polaris.IfNotGatedLoggedOut != nil {
+		return ParseV1Media(ctx, polaris.IfNotGatedLoggedOut)
+	}
+	if polaris.GatingRuling != nil && polaris.GatingRuling.GatingType == gatingAgeRestricted {
+		return nil, util.ErrAgeRestricted
+	}
+	return nil, fmt.Errorf("media not available (%s)", polaris.Typename)
 }
 
 func ParseV1Media(ctx *models.ExtractorContext, data *V1Item) (*models.Media, error) {
@@ -647,4 +678,53 @@ func GetBestVideoVersion(versions []*VideoVersions) *VideoVersions {
 		}
 	}
 	return best
+}
+
+func GetV1Data(ctx *models.ExtractorContext) (*V1Item, error) {
+	if len(ctx.HTTPClient.Cookies) == 0 {
+		return nil, fmt.Errorf("auth cookies are required")
+	}
+	mediaID, err := ShortcodeToMediaID(ctx.ContentID)
+	if err != nil {
+		return nil, err
+	}
+	headers := maps.Clone(v1Headers)
+	headers["Referer"] = "https://www.instagram.com/p/" + ctx.ContentID + "/"
+	for _, cookie := range ctx.HTTPClient.Cookies {
+		if cookie.Name == "csrftoken" {
+			headers["X-CSRFToken"] = cookie.Value
+		}
+	}
+	resp, err := ctx.Fetch(
+		http.MethodGet, v1MediaEndpoint+mediaID+"/info/",
+		&networking.RequestParams{
+			Headers: headers,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to send request: %w", err)
+	}
+	defer resp.Body.Close()
+
+	logger.WriteFile("ig_v1_response", resp)
+
+	path := resp.Request.URL.Path
+	if strings.HasPrefix(path, "/accounts/login") || strings.HasPrefix(path, "/consent") {
+		return nil, fmt.Errorf("redirected to %s: %w", path, util.ErrAuthenticationNeeded)
+	}
+	if resp.StatusCode == http.StatusUnauthorized {
+		return nil, fmt.Errorf("invalid response code: %s: %w", resp.Status, util.ErrAuthenticationNeeded)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("invalid response code: %s", resp.Status)
+	}
+	var info V1MediaInfo
+	decoder := sonic.ConfigFastest.NewDecoder(resp.Body)
+	if err := decoder.Decode(&info); err != nil {
+		return nil, fmt.Errorf("failed to parse response: %w", err)
+	}
+	if len(info.Items) == 0 {
+		return nil, fmt.Errorf("no items in response")
+	}
+	return info.Items[0], nil
 }
