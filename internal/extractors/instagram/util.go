@@ -66,6 +66,7 @@ var (
 		"Sec-Fetch-Site":            "none",
 		"Sec-Fetch-User":            "?1",
 		"Upgrade-Insecure-Requests": "1",
+		"Cookie":                    "",
 	}
 
 	homeHeaders = map[string]string{
@@ -111,6 +112,7 @@ var (
 		"Sec-Fetch-Dest": "document",
 		"Sec-Fetch-Mode": "navigate",
 		"Sec-Fetch-Site": "none",
+		"Cookie":         "",
 	}
 )
 

@@ -103,7 +103,12 @@ var ShareURLExtractor = &models.Extractor{
 	Redirect: true,
 
 	GetFunc: func(ctx *models.ExtractorContext) (*models.ExtractorResponse, error) {
-		redirectURL, err := ctx.FetchLocation(ctx.ContentURL, nil)
+		redirectURL, err := ctx.FetchLocation(
+			ctx.ContentURL,
+			&networking.RequestParams{
+				Headers: map[string]string{"Cookie": ""},
+			},
+		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to get url location: %w", err)
 		}
