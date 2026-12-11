@@ -48,20 +48,13 @@ var ShortExtractor = &models.Extractor{
 
 	GetFunc: func(ctx *models.ExtractorContext) (*models.ExtractorResponse, error) {
 		// follow the reddit redirect
-		location, err1 := GetShortLocation(ctx)
-		if err1 == nil {
-			return &models.ExtractorResponse{
-				URL: location,
-			}, nil
+		location, err := GetShortLocation(ctx)
+		if err != nil {
+			return nil, err
 		}
-		// resolve the share link with vxreddit
-		location, err2 := GetVxRedditLocation(ctx)
-		if err2 == nil {
-			return &models.ExtractorResponse{
-				URL: location,
-			}, nil
-		}
-		return nil, fmt.Errorf("all methods failed: %w; %w", err1, err2)
+		return &models.ExtractorResponse{
+			URL: location,
+		}, nil
 	},
 }
 
@@ -108,14 +101,7 @@ var Extractor = &models.Extractor{
 				Media: media,
 			}, nil
 		}
-		// get media from vxreddit
-		media, err3 := MediaFromVxReddit(ctx)
-		if err3 == nil {
-			return &models.ExtractorResponse{
-				Media: media,
-			}, nil
-		}
-		return nil, fmt.Errorf("all methods failed: %w; %w; %w", err1, err2, err3)
+		return nil, fmt.Errorf("all methods failed: %w; %w", err1, err2)
 	},
 }
 
