@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"regexp"
 
 	"github.com/govdbot/govd/internal/database"
@@ -19,7 +20,13 @@ const (
 	apiHostname = "x.com"
 	apiBase     = "https://" + apiHostname + "/i/api/graphql/"
 	apiEndpoint = apiBase + "2ICDjqPd81tulZcYrtpTuQ/TweetResultByRestId"
+
+	syndicationEndpoint = "https://cdn.syndication.twimg.com/tweet-result"
 )
+
+var syndicationHeaders = map[string]string{
+	"User-Agent": "Googlebot",
+}
 
 var ShortExtractor = &models.Extractor{
 	ID:          "twitter",
@@ -71,26 +78,29 @@ var Extractor = &models.Extractor{
 	},
 
 	GetFunc: func(ctx *models.ExtractorContext) (*models.ExtractorResponse, error) {
-		media, err := MediaFromAPI(ctx)
-		if err != nil {
-			return nil, err
+		// method 1: graphql api with cookies
+		media, err1 := MediaFromAPI(ctx)
+		if err1 == nil {
+			return &models.ExtractorResponse{
+				Media: media,
+			}, nil
 		}
-		return &models.ExtractorResponse{
-			Media: media,
-		}, nil
+		// method 2: syndication api
+		media, err2 := MediaFromSyndication(ctx)
+		if err2 == nil {
+			return &models.ExtractorResponse{
+				Media: media,
+			}, nil
+		}
+		return nil, fmt.Errorf("all methods failed: %w; %w", err1, err2)
 	},
 }
 
 func MediaFromAPI(ctx *models.ExtractorContext) (*models.Media, error) {
-	media := ctx.NewMedia()
-
 	tweetData, err := GetTweetAPI(ctx)
 	if err != nil {
 		return nil, err
 	}
-
-	caption := SanitizeCaption(tweetData.FullText)
-	media.SetCaption(caption)
 
 	var mediaEntities []*MediaEntity
 	switch {
@@ -98,8 +108,32 @@ func MediaFromAPI(ctx *models.ExtractorContext) (*models.Media, error) {
 		mediaEntities = tweetData.Entities.Media
 	case tweetData.ExtendedEntities != nil && len(tweetData.ExtendedEntities.Media) > 0:
 		mediaEntities = tweetData.ExtendedEntities.Media
-	default:
+	}
+	return buildMedia(ctx, tweetData.FullText, tweetData.PossiblySensitive, mediaEntities)
+}
+
+func MediaFromSyndication(ctx *models.ExtractorContext) (*models.Media, error) {
+	tweet, err := GetSyndicationTweet(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return buildMedia(ctx, tweet.Text, tweet.PossiblySensitive, tweet.MediaDetails)
+}
+
+func buildMedia(
+	ctx *models.ExtractorContext,
+	text string,
+	isSensitive bool,
+	mediaEntities []*MediaEntity,
+) (*models.Media, error) {
+	if len(mediaEntities) == 0 {
 		return nil, nil
+	}
+
+	media := ctx.NewMedia()
+	media.SetCaption(SanitizeCaption(text))
+	if isSensitive {
+		media.SetNSFW()
 	}
 
 	for _, mediaEntity := range mediaEntities {
@@ -190,4 +224,48 @@ func GetTweetAPI(ctx *models.ExtractorContext) (*Tweet, error) {
 	}
 
 	return tweet, nil
+}
+
+// sensitive tweets are tombstones
+func GetSyndicationTweet(ctx *models.ExtractorContext) (*SyndicationTweet, error) {
+	query := url.Values{
+		"id":    {ctx.ContentID},
+		"token": {SyndicationToken(ctx.ContentID)},
+		"lang":  {"en"},
+	}
+	resp, err := ctx.Fetch(
+		http.MethodGet,
+		syndicationEndpoint+"?"+query.Encode(),
+		&networking.RequestParams{
+			Headers: syndicationHeaders,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to send request: %w", err)
+	}
+	defer resp.Body.Close()
+
+	logger.WriteFile("twitter_syndication_response", resp)
+
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, util.ErrUnavailable
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("invalid response code: %s", resp.Status)
+	}
+
+	var tweet SyndicationTweet
+	err = sonic.ConfigFastest.NewDecoder(resp.Body).Decode(&tweet)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse response: %w", err)
+	}
+
+	switch tweet.TypeName {
+	case "Tweet":
+		return &tweet, nil
+	case "TweetTombstone":
+		return nil, util.ErrAgeRestricted
+	default:
+		return nil, fmt.Errorf("unexpected tweet type: %s", tweet.TypeName)
+	}
 }

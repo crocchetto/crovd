@@ -126,3 +126,10 @@ type Variant struct {
 	ContentType string `json:"content_type"`
 	URL         string `json:"url"`
 }
+
+type SyndicationTweet struct {
+	TypeName          string         `json:"__typename"`
+	Text              string         `json:"text"`
+	PossiblySensitive bool           `json:"possibly_sensitive"`
+	MediaDetails      []*MediaEntity `json:"mediaDetails"`
+}

@@ -2,6 +2,7 @@ package twitter
 
 import (
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -141,4 +142,59 @@ func ResolutionFromURL(url string) (int32, int32) {
 		return int32(width), int32(height)
 	}
 	return 0, 0
+}
+
+func SyndicationToken(tweetID string) string {
+	id, err := strconv.ParseFloat(tweetID, 64)
+	if err != nil {
+		return ""
+	}
+	token := jsToString36(float64(float64(id/1e15) * math.Pi))
+	return strings.NewReplacer("0", "", ".", "").Replace(token)
+}
+
+func jsToString36(value float64) string {
+	const digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+	const radix = 36
+	if value == 0 {
+		return "0"
+	}
+	integer, fraction := math.Modf(value)
+	ulp := math.Nextafter(value, math.Inf(1)) - value
+	delta := math.Max(math.Nextafter(0, math.Inf(1)), ulp/2)
+
+	var fractionDigits []int
+	for fraction >= delta {
+		delta *= radix
+		var digit float64
+		digit, fraction = math.Modf(float64(fraction * radix))
+		fractionDigits = append(fractionDigits, int(digit))
+		needsRounding := fraction > 0.5 || (fraction == 0.5 && int(digit)&1 == 1)
+		if needsRounding && fraction+delta > 1 {
+			carry := true
+			for i := len(fractionDigits) - 1; i >= 0; i-- {
+				if fractionDigits[i]+1 < radix {
+					fractionDigits[i]++
+					carry = false
+					break
+				}
+				fractionDigits = fractionDigits[:i]
+			}
+			if carry {
+				integer++
+			}
+			break
+		}
+	}
+
+	var sb strings.Builder
+	integerDigits := strconv.FormatUint(uint64(integer), radix)
+	sb.WriteString(integerDigits)
+	if len(fractionDigits) > 0 {
+		sb.WriteByte('.')
+		for _, d := range fractionDigits {
+			sb.WriteByte(digits[d])
+		}
+	}
+	return sb.String()
 }
