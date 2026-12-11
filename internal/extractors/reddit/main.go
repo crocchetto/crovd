@@ -1,15 +1,21 @@
 package reddit
 
 import (
+	"bytes"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"regexp"
+	"strings"
 
 	"github.com/govdbot/govd/internal/database"
 	"github.com/govdbot/govd/internal/logger"
 	"github.com/govdbot/govd/internal/models"
+	"github.com/govdbot/govd/internal/networking"
 	"github.com/govdbot/govd/internal/util"
 
+	"github.com/PuerkitoBio/goquery"
 	"github.com/bytedance/sonic"
 )
 
@@ -85,22 +91,103 @@ var Extractor = &models.Extractor{
 	Host:       baseHost,
 
 	GetFunc: func(ctx *models.ExtractorContext) (*models.ExtractorResponse, error) {
-		// get media from reddit API
-		media, err1 := MediaFromAPI(ctx)
+		// get media from embed page
+		media, err1 := MediaFromEmbed(ctx)
 		if err1 == nil {
 			return &models.ExtractorResponse{
 				Media: media,
 			}, nil
 		}
-		// get media from vxreddit
-		media, err2 := MediaFromVxReddit(ctx)
+		if errors.Is(err1, util.ErrUnavailable) {
+			return nil, err1
+		}
+		// get media from reddit API
+		media, err2 := MediaFromAPI(ctx)
 		if err2 == nil {
 			return &models.ExtractorResponse{
 				Media: media,
 			}, nil
 		}
-		return nil, fmt.Errorf("all methods failed: %w; %w", err1, err2)
+		// get media from vxreddit
+		media, err3 := MediaFromVxReddit(ctx)
+		if err3 == nil {
+			return &models.ExtractorResponse{
+				Media: media,
+			}, nil
+		}
+		return nil, fmt.Errorf("all methods failed: %w; %w; %w", err1, err2, err3)
 	},
+}
+
+func MediaFromEmbed(ctx *models.ExtractorContext) (*models.Media, error) {
+	sub := embedFallbackSub
+	if prefix, ok := strings.CutSuffix(ctx.MatchGroups["slug"], "comments/"+ctx.ContentID); ok && prefix != "" {
+		sub = prefix
+	}
+
+	doc, post, err := GetEmbedPage(ctx, sub+"comments/"+ctx.ContentID)
+	if err != nil {
+		return nil, err
+	}
+
+	media := ctx.NewMedia()
+	if post.NSFW {
+		media.SetNSFW()
+	}
+	media.SetCaption(EmbedTitle(doc))
+
+	if post.Type == "crosspost" {
+		// crosspost embed has no media, load the original
+		matches := postIDPattern.FindStringSubmatch(post.URL)
+		if len(matches) < 2 {
+			return nil, fmt.Errorf("crosspost without original post: %s", post.URL)
+		}
+		doc, post, err = GetEmbedPage(ctx, sub+"comments/"+matches[1])
+		if err != nil {
+			return nil, fmt.Errorf("crosspost original: %w", err)
+		}
+		if post.NSFW {
+			media.SetNSFW()
+		}
+	}
+
+	return ParseEmbedMedia(ctx, media, doc, post)
+}
+
+func GetEmbedPage(
+	ctx *models.ExtractorContext,
+	path string,
+) (*goquery.Document, *EmbedPost, error) {
+	resp, err := ctx.Fetch(
+		http.MethodGet,
+		embedBase+path+"/",
+		&networking.RequestParams{
+			Headers: embedHeaders,
+		},
+	)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to send request: %w", err)
+	}
+	defer resp.Body.Close()
+
+	logger.WriteFile("reddit_embed_response", resp)
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, nil, fmt.Errorf("failed to get embed page: %s", resp.Status)
+	}
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to read response body: %w", err)
+	}
+	doc, err := goquery.NewDocumentFromReader(bytes.NewReader(body))
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to parse embed page: %w", err)
+	}
+	post, err := ParseEmbedPost(doc)
+	if err != nil {
+		return nil, nil, err
+	}
+	return doc, post, nil
 }
 
 func MediaFromAPI(ctx *models.ExtractorContext) (*models.Media, error) {

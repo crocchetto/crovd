@@ -79,3 +79,30 @@ type MediaMetadata struct {
 		Height int64  `json:"y"`
 	} `json:"s"`
 }
+
+type EmbedScreenview struct {
+	Post *EmbedPost `json:"post"`
+}
+
+type EmbedPost struct {
+	ID   string `json:"id"`
+	URL  string `json:"url"`
+	NSFW bool   `json:"nsfw"`
+	Type string `json:"type"`
+}
+
+type EmbedPackagedMedia struct {
+	PlaybackMP4s struct {
+		Duration     int32 `json:"duration"`
+		Permutations []struct {
+			Source struct {
+				URL        string `json:"url"`
+				BitrateBps int64  `json:"bitrateBps"`
+				Dimensions struct {
+					Width  int32 `json:"width"`
+					Height int32 `json:"height"`
+				} `json:"dimensions"`
+			} `json:"source"`
+		} `json:"permutations"`
+	} `json:"playbackMp4s"`
+}
