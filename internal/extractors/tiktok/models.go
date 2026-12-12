@@ -63,10 +63,11 @@ type WebImagePost struct {
 }
 
 type WebVideo struct {
-	Duration int32        `json:"duration"`
-	Height   int32        `json:"height"`
-	PlayAddr *WebPlayAddr `json:"PlayAddrStruct"`
-	Width    int32        `json:"width"`
+	Duration    int32        `json:"duration"`
+	Height      int32        `json:"height"`
+	PlayAddr    *WebPlayAddr `json:"PlayAddrStruct"`
+	PlayAddrURL string       `json:"playAddr"`
+	Width       int32        `json:"width"`
 }
 
 type WebImageURL struct {

@@ -1,6 +1,7 @@
 package tiktok
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -73,7 +74,11 @@ func GetMedia(ctx *models.ExtractorContext) (*models.Media, error) {
 	// login page, so we need to retry
 	// a few times to get the correct page
 	for range 5 {
-		details, cookies, err = GetVideoWeb(ctx)
+		details, cookies, err = GetVideoWeb(ctx, webHeaders)
+		if errors.Is(err, util.ErrAuthenticationNeeded) {
+			// without an account some regions only serve the mobile page
+			details, cookies, err = GetVideoWeb(ctx, mobileHeaders)
+		}
 		if err == nil {
 			break
 		}
@@ -87,26 +92,35 @@ func GetMedia(ctx *models.ExtractorContext) (*models.Media, error) {
 
 	isImageSlide := details.ImagePost != nil
 	if !isImageSlide {
-		item := media.NewItem()
 		video := details.Video
-		if video.PlayAddr != nil {
-			item.AddFormats(&models.MediaFormat{
-				Type:       database.MediaTypeVideo,
-				FormatID:   video.PlayAddr.URI,
-				URL:        video.PlayAddr.URLList,
-				VideoCodec: database.MediaCodecAvc,
-				AudioCodec: database.MediaCodecAac,
-				Width:      video.PlayAddr.Width,
-				Height:     video.PlayAddr.Height,
-				Duration:   video.Duration,
-				DownloadSettings: &models.DownloadSettings{
-					// avoid 403 error for videos
-					Cookies: cookies,
-				},
-			})
-			return media, nil
+		format := &models.MediaFormat{
+			Type:       database.MediaTypeVideo,
+			VideoCodec: database.MediaCodecAvc,
+			AudioCodec: database.MediaCodecAac,
+			Duration:   video.Duration,
+			DownloadSettings: &models.DownloadSettings{
+				// avoid 403 error for videos
+				Headers: downloadHeaders,
+				Cookies: cookies,
+			},
 		}
-		return nil, util.ErrUnavailable
+		switch {
+		case video.PlayAddr != nil:
+			format.FormatID = video.PlayAddr.URI
+			format.URL = video.PlayAddr.URLList
+			format.Width = video.PlayAddr.Width
+			format.Height = video.PlayAddr.Height
+		case video.PlayAddrURL != "":
+			// mobile page only has the url
+			format.FormatID = "play"
+			format.URL = []string{video.PlayAddrURL}
+			format.Width = video.Width
+			format.Height = video.Height
+		default:
+			return nil, util.ErrUnavailable
+		}
+		media.NewItem().AddFormats(format)
+		return media, nil
 	} else {
 		images := details.ImagePost.Images
 		for _, image := range images {

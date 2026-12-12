@@ -26,16 +26,29 @@ var (
 		"Accept-Language": "en-us,en;q=0.5",
 		"Sec-Fetch-Mode":  "navigate",
 	}
+
+	mobileHeaders = map[string]string{
+		"Host":            "www.tiktok.com",
+		"Connection":      "keep-alive",
+		"User-Agent":      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1",
+		"Accept":          "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+		"Accept-Language": "en-us,en;q=0.5",
+		"Sec-Fetch-Mode":  "navigate",
+	}
+
+	downloadHeaders = map[string]string{
+		"Referer": "https://www.tiktok.com/",
+	}
 )
 
-func GetVideoWeb(ctx *models.ExtractorContext) (*WebItemStruct, []*http.Cookie, error) {
+func GetVideoWeb(ctx *models.ExtractorContext, headers map[string]string) (*WebItemStruct, []*http.Cookie, error) {
 	awemeID := ctx.ContentID
 
 	resp, err := ctx.Fetch(
 		http.MethodGet,
 		videoURLBase+awemeID,
 		&networking.RequestParams{
-			Headers: webHeaders,
+			Headers: headers,
 		},
 	)
 	if err != nil {
