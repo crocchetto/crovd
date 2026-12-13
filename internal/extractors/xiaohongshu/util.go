@@ -3,6 +3,7 @@ package xiaohongshu
 import (
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -37,15 +38,22 @@ func GetNoteWeb(ctx *models.ExtractorContext, noteID string) (*NoteDetail, error
 	pageURL := ctx.ContentURL
 	pageURL = strings.ReplaceAll(pageURL, "/discovery/item/", "/explore/")
 
-	if len(ctx.HTTPClient.Cookies) == 0 {
-		ctx.Warnf("no cookies found in private/cookies/xiaohongshu.txt — requests may fail")
+	// cookies can make rednote redirect to home page idk tbh
+	guestHeaders := maps.Clone(webHeaders)
+	guestHeaders["Cookie"] = ""
+	note, err := getNotePage(ctx, pageURL, noteID, guestHeaders)
+	if err == nil || len(ctx.HTTPClient.Cookies) == 0 {
+		return note, err
 	}
+	return getNotePage(ctx, pageURL, noteID, webHeaders)
+}
 
+func getNotePage(ctx *models.ExtractorContext, pageURL string, noteID string, headers map[string]string) (*NoteDetail, error) {
 	resp, err := ctx.Fetch(
 		http.MethodGet,
 		pageURL,
 		&networking.RequestParams{
-			Headers: webHeaders,
+			Headers: headers,
 		},
 	)
 	if err != nil {
