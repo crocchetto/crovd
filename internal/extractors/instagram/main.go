@@ -112,7 +112,7 @@ var ShareURLExtractor = &models.Extractor{
 		redirectURL, err := ctx.FetchLocation(
 			ctx.ContentURL,
 			&networking.RequestParams{
-				Headers: map[string]string{"Cookie": ""},
+				Headers: shareHeaders,
 			},
 		)
 		if err != nil {
