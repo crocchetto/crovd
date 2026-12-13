@@ -32,7 +32,7 @@ var (
 		"Cookie":          "",
 	}
 
-	galleryIDPattern = regexp.MustCompile(`preview\.redd\.it/(?:[^/?]*-)?([a-z0-9]+)\.([a-z0-9]+)`)
+	galleryIDPattern = regexp.MustCompile(`(?:preview\.redd\.it/(?:[^/?]*-)?|i\.redd\.it/)([a-z0-9]+)\.([a-z0-9]+)`)
 	postIDPattern    = regexp.MustCompile(`reddit\.com/(?:(?:r|u|user)/[^/]+/)?(?:gallery|comments)/([a-z0-9]+)`)
 )
 
@@ -121,11 +121,6 @@ func ParseEmbedMedia(
 		})
 		if len(images) == 0 {
 			return nil, fmt.Errorf("no images found in embed gallery")
-		}
-		for _, image := range images {
-			if strings.HasSuffix(image, ".gif") {
-				return nil, fmt.Errorf("embed gallery with animated images")
-			}
 		}
 		for _, image := range images {
 			media.NewItem().AddFormats(&models.MediaFormat{
