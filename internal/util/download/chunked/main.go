@@ -41,6 +41,7 @@ func New(
 	resp, err := client.FetchWithContext(
 		ctx, http.MethodHead, url,
 		&networking.RequestParams{
+			Headers: settings.Headers,
 			Cookies: settings.Cookies,
 		},
 	)
@@ -50,7 +51,7 @@ func New(
 	if err == nil {
 		defer resp.Body.Close()
 		totalSize := resp.ContentLength
-		if totalSize > 0 && resp.Header.Get("Accept-Ranges") == "bytes" {
+		if resp.StatusCode == http.StatusOK && totalSize > 0 && resp.Header.Get("Accept-Ranges") == "bytes" {
 			numChunks := int((totalSize + chunkSize - 1) / chunkSize)
 			return &ChunkedDownloader{
 				client:    client,
