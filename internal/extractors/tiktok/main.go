@@ -31,7 +31,7 @@ var VMExtractor = &models.Extractor{
 		}
 
 		if parsedURL.Path == "/login" {
-			ctx.Debugf("tiktok is geo restricted in your region, attemping bypass...")
+			ctx.Debugf("tiktok asks for login in this region, using redirect_url")
 			realURL := parsedURL.Query().Get("redirect_url")
 			if realURL == "" {
 				return nil, util.ErrGeoRestrictedContent

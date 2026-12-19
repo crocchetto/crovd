@@ -15,7 +15,6 @@ import (
 	"github.com/govdbot/govd/internal/util/parser/m3u8"
 
 	"github.com/bytedance/sonic"
-	"go.uber.org/zap"
 )
 
 const (
@@ -187,7 +186,7 @@ func GetTrackManifest(
 	queryParams["client_id"] = []string{clientID}
 	reqURL := trackURL + "&" + queryParams.Encode()
 
-	zap.S().Debugf("manifest URL: %s", reqURL)
+	ctx.Debugf("manifest URL: %s", reqURL)
 
 	resp, err := ctx.Fetch(
 		http.MethodGet,

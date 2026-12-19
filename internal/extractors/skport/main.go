@@ -32,7 +32,6 @@ var Extractor = &models.Extractor{
 
 func GetMedia(ctx *models.ExtractorContext) (*models.Media, error) {
 	itemID := ctx.ContentID
-	ctx.Warnf("itemID: %s, matchGroups: %v", itemID, ctx.MatchGroups)
 
 	post, err := GetItem(ctx, itemID)
 	if err != nil {
