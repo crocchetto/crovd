@@ -3,6 +3,7 @@ package bluesky
 import (
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/bytedance/sonic"
@@ -41,8 +42,8 @@ func GetPost(ctx *models.ExtractorContext) (*PostView, error) {
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
-		return nil, fmt.Errorf("post requires authentication")
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("bad response: %s", resp.Status)
 	}
 
 	var threadResp PostThreadResponse
@@ -55,6 +56,21 @@ func GetPost(ctx *models.ExtractorContext) (*PostView, error) {
 	}
 
 	return threadResp.Thread.Post, nil
+}
+
+var nsfwLabels = []string{"porn", "sexual", "nudity", "graphic-media", "gore", "nsfl", "!hide"}
+
+func isNSFW(post *PostView) bool {
+	labels := post.Labels
+	if post.Author != nil {
+		labels = slices.Concat(labels, post.Author.Labels)
+	}
+	for _, label := range labels {
+		if label != nil && slices.Contains(nsfwLabels, label.Val) {
+			return true
+		}
+	}
+	return false
 }
 
 func isVideoEmbed(embed *EmbedView) bool {

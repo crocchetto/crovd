@@ -13,11 +13,17 @@ type PostView struct {
 	Author *Author     `json:"author"`
 	Record *PostRecord `json:"record"`
 	Embed  *EmbedView  `json:"embed"`
+	Labels []*Label    `json:"labels"`
 }
 
 type Author struct {
-	Handle      string `json:"handle"`
-	DisplayName string `json:"displayName"`
+	Handle      string   `json:"handle"`
+	DisplayName string   `json:"displayName"`
+	Labels      []*Label `json:"labels"`
+}
+
+type Label struct {
+	Val string `json:"val"`
 }
 
 type PostRecord struct {

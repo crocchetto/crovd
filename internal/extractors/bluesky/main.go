@@ -46,6 +46,9 @@ func GetMedia(ctx *models.ExtractorContext) (*models.Media, error) {
 	if post.Record != nil && post.Record.Text != "" {
 		media.SetCaption(post.Record.Text)
 	}
+	if isNSFW(post) {
+		media.SetNSFW()
+	}
 
 	switch {
 	case isVideoEmbed(post.Embed):
