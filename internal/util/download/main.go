@@ -2,6 +2,7 @@ package download
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -11,8 +12,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/govdbot/govd/internal/config"
 	"github.com/govdbot/govd/internal/models"
 	"github.com/govdbot/govd/internal/networking"
+	"github.com/govdbot/govd/internal/util"
 	"github.com/govdbot/govd/internal/util/download/chunked"
 	"github.com/govdbot/govd/internal/util/download/segmented"
 	"github.com/govdbot/govd/internal/util/libav"
@@ -65,19 +68,21 @@ func DownloadFile(
 		ctx.Debugf("attempting download from: %s", url)
 
 		cd, err := chunked.New(ctx.Context, client, url, settings)
-		if err != nil {
+		switch {
+		case err != nil:
 			// ranged requests not supported, fallback to sequential download
 			err = downloadSequential(ctx, client, url, file, settings)
-			if err != nil {
-				lastErr = err
-				continue
-			}
-		} else {
+		case util.ExceedsMaxFileSize(cd.Size()):
+			err = util.ErrFileTooLarge
+		default:
 			err = cd.Download(ctx, file, settings.NumConnections)
-			if err != nil {
-				lastErr = err
-				continue
-			}
+		}
+		if errors.Is(err, util.ErrFileTooLarge) {
+			return "", err
+		}
+		if err != nil {
+			lastErr = err
+			continue
 		}
 
 		outputPath := strings.TrimSuffix(
@@ -134,6 +139,7 @@ func DownloadFileWithSegments(
 		&segmented.SegmentedDownloaderOptions{
 			InitSegment:      initSegmentURL,
 			DownloadSettings: settings,
+			MaxSize:          config.Env.MaxFileSize,
 		},
 	)
 
@@ -199,7 +205,11 @@ func DownloadFileInMemory(
 				continue
 			}
 
-			data, err := io.ReadAll(resp.Body)
+			data, err := readAllWithLimit(resp.Body)
+			if errors.Is(err, util.ErrFileTooLarge) {
+				resp.Body.Close()
+				return nil, err
+			}
 			if err != nil {
 				resp.Body.Close()
 				continue
@@ -238,11 +248,9 @@ func downloadSequential(
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("unexpected status code: %d", resp.StatusCode)
 	}
-
-	_, err = io.Copy(writer, resp.Body)
-	if err != nil {
-		return err
+	if util.ExceedsMaxFileSize(resp.ContentLength) {
+		return util.ErrFileTooLarge
 	}
 
-	return nil
+	return copyWithLimit(writer, resp.Body)
 }

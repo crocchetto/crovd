@@ -55,6 +55,17 @@ func parseEnvInt64(env string, dest *int64, required bool) {
 	}
 }
 
+func parseEnvMegabytes(env string, dest *int64, required bool) {
+	var megabytes int64
+	parseEnvInt64(env, &megabytes, required)
+	if megabytes < 0 {
+		logger.L.Fatalf("%s env must be a positive size in MB", env)
+	}
+	if megabytes > 0 {
+		*dest = megabytes * 1024 * 1024
+	}
+}
+
 func parseEnvDuration(env string, dest *time.Duration, required bool) {
 	if value := os.Getenv(env); value != "" {
 		if parsed, err := time.ParseDuration(value); err == nil {

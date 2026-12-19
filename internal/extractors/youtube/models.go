@@ -84,15 +84,17 @@ type YtDlpResponse struct {
 }
 
 type YtDlpFormat struct {
-	FormatID    string            `json:"format_id"`
-	URL         string            `json:"url"`
-	Ext         string            `json:"ext"`
-	VideoCodec  string            `json:"vcodec"`
-	AudioCodec  string            `json:"acodec"`
-	Width       int               `json:"width"`
-	Height      int               `json:"height"`
-	Tbr         float64           `json:"tbr"`
-	Protocol    string            `json:"protocol"`
-	AvailableAt int64             `json:"available_at"`
-	HTTPHeaders map[string]string `json:"http_headers"`
+	FormatID       string            `json:"format_id"`
+	URL            string            `json:"url"`
+	Ext            string            `json:"ext"`
+	VideoCodec     string            `json:"vcodec"`
+	AudioCodec     string            `json:"acodec"`
+	Width          int               `json:"width"`
+	Height         int               `json:"height"`
+	Tbr            float64           `json:"tbr"`
+	FileSize       float64           `json:"filesize"`
+	FileSizeApprox float64           `json:"filesize_approx"`
+	Protocol       string            `json:"protocol"`
+	AvailableAt    int64             `json:"available_at"`
+	HTTPHeaders    map[string]string `json:"http_headers"`
 }

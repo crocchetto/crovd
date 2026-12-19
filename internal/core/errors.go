@@ -39,6 +39,15 @@ func HandleError(
 	if isChatWriteForbidden(err) {
 		return
 	}
+	if isTelegramFileTooLarge(err) {
+		sendErrorMessage(
+			b, ctx, "",
+			localizer.T(&i18n.LocalizeConfig{
+				MessageID: localization.ErrorTelegramFileTooLarge.ID,
+			}),
+		)
+		return
+	}
 	if isPermissionDenied(err) {
 		sendErrorMessage(
 			b, ctx, "",
@@ -71,6 +80,12 @@ func HandleError(
 
 func isChatWriteForbidden(err error) bool {
 	return strings.Contains(err.Error(), "CHAT_WRITE_FORBIDDEN")
+}
+
+func isTelegramFileTooLarge(err error) bool {
+	msg := err.Error()
+	return strings.Contains(msg, "Request Entity Too Large") ||
+		strings.Contains(msg, "file is too big")
 }
 
 func isPermissionDenied(err error) bool {

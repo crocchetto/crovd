@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"strconv"
 	"strings"
 
 	"github.com/govdbot/govd/internal/config"
@@ -17,8 +18,8 @@ import (
 )
 
 const (
-	ytDlpBinary      = "yt-dlp"
-	ytDlpCookiesPath = "private/cookies/youtube.txt"
+	ytDlpBinary       = "yt-dlp"
+	ytDlpCookiesPath  = "private/cookies/youtube.txt"
 	ytDlpNativeFormat = "bestvideo[vcodec^=avc1]+bestaudio[ext=m4a]/bestvideo+bestaudio/best"
 )
 
@@ -52,7 +53,7 @@ func GetVideoFromYtDlp(ctx *models.ExtractorContext) (*models.Media, error) {
 
 	ctx.Debugf("extracting with yt-dlp")
 
-	cmd := exec.Command(ytDlpBinary, args...)
+	cmd := exec.CommandContext(ctx.Context, ytDlpBinary, args...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -129,6 +130,7 @@ func ParseYtDlpFormats(data *YtDlpResponse) []*models.MediaFormat {
 			Width:            int32(format.Width),
 			Height:           int32(format.Height),
 			Bitrate:          int64(format.Tbr),
+			FileSize:         int64(max(format.FileSize, format.FileSizeApprox)),
 			Duration:         duration,
 			URL:              []string{format.URL},
 			Title:            data.Title,
@@ -155,6 +157,7 @@ func GetVideoFromYtDlpNative(ctx *models.ExtractorContext) (*models.Media, error
 		"-o", outputTmpl,
 		"--print", "after_move:%(title)s",
 		"--print", "after_move:filepath",
+		"--max-filesize", strconv.FormatInt(config.Env.MaxFileSize, 10),
 	}
 	args = append(args, resolveProxy(ctx)...)
 	if _, err := os.Stat(ytDlpCookiesPath); err == nil {
@@ -164,7 +167,7 @@ func GetVideoFromYtDlpNative(ctx *models.ExtractorContext) (*models.Media, error
 
 	ctx.Debugf("downloading with yt-dlp (native)")
 
-	cmd := exec.Command(ytDlpBinary, args...)
+	cmd := exec.CommandContext(ctx.Context, ytDlpBinary, args...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -182,8 +185,13 @@ func GetVideoFromYtDlpNative(ctx *models.ExtractorContext) (*models.Media, error
 	if filePath == "" {
 		return nil, fmt.Errorf("yt-dlp native produced no file")
 	}
-	if _, err := os.Stat(filePath); err != nil {
+	info, err := os.Stat(filePath)
+	if err != nil {
 		return nil, fmt.Errorf("yt-dlp native output not found: %w", err)
+	}
+	if util.ExceedsMaxFileSize(info.Size()) {
+		ctx.FilesTracker.Add(filePath)
+		return nil, util.ErrFileTooLarge
 	}
 
 	media := ctx.NewMedia()

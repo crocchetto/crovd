@@ -8,9 +8,11 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 
 	"github.com/govdbot/govd/internal/models"
 	"github.com/govdbot/govd/internal/networking"
+	"github.com/govdbot/govd/internal/util"
 )
 
 type SegmentedDownloader struct {
@@ -19,13 +21,17 @@ type SegmentedDownloader struct {
 	initSegment      string
 	segments         []string
 	downloadSettings *models.DownloadSettings
+	maxSize          int64
 
-	wg sync.WaitGroup
+	wg      sync.WaitGroup
+	written atomic.Int64
 }
 
 type SegmentedDownloaderOptions struct {
 	InitSegment      string
 	DownloadSettings *models.DownloadSettings
+	// max total size of the segments, 0 for no limit
+	MaxSize int64
 }
 
 type Segment struct {
@@ -51,7 +57,12 @@ func New(
 		initSegment:      options.InitSegment,
 		segments:         segments,
 		downloadSettings: options.DownloadSettings,
+		maxSize:          options.MaxSize,
 	}
+}
+
+func (sd *SegmentedDownloader) exceedsMaxSize() bool {
+	return sd.maxSize > 0 && sd.written.Load() > sd.maxSize
 }
 
 func (sd *SegmentedDownloader) Download(
@@ -149,6 +160,9 @@ func (sd *SegmentedDownloader) downloadSegmentToFile(
 	var lastErr error
 
 	for attempt := range maxRetries {
+		if sd.exceedsMaxSize() {
+			return util.ErrFileTooLarge
+		}
 		resp, err := sd.client.FetchWithContext(
 			ctx, http.MethodGet,
 			url, &networking.RequestParams{
@@ -173,7 +187,7 @@ func (sd *SegmentedDownloader) downloadSegmentToFile(
 			return fmt.Errorf("failed to create file: %w", err)
 		}
 
-		_, err = io.Copy(file, resp.Body)
+		n, err := io.Copy(file, resp.Body)
 		resp.Body.Close()
 		file.Close()
 
@@ -182,6 +196,10 @@ func (sd *SegmentedDownloader) downloadSegmentToFile(
 			continue
 		}
 
+		sd.written.Add(n)
+		if sd.exceedsMaxSize() {
+			return util.ErrFileTooLarge
+		}
 		return nil
 	}
 

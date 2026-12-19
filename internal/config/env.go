@@ -1,6 +1,7 @@
 package config
 
 import (
+	"strings"
 	"time"
 
 	"github.com/PaulSonOfLars/gotgbot/v2"
@@ -24,7 +25,8 @@ func loadFromEnv() {
 	parseEnvString("DOWNLOADS_DIR", &Env.DownloadsDirectory, false)
 	parseEnvString("PROXY", &Env.Proxy, false)
 	parseEnvDuration("MAX_DURATION", &Env.MaxDuration, false)
-	parseEnvInt64("MAX_FILE_SIZE", &Env.MaxFileSize, false)
+	Env.MaxFileSize = defaultMaxFileSize(Env.BotAPIURL)
+	parseEnvMegabytes("MAX_FILE_SIZE", &Env.MaxFileSize, false)
 	parseEnvString("REPO_URL", &Env.RepoURL, false)
 	parseEnvInt("PROFILER_PORT", &Env.ProfilerPort, false)
 	parseEnvInt("METRICS_PORT", &Env.MetricsPort, false)
@@ -43,6 +45,14 @@ func loadFromEnv() {
 	parseEnvBool("AUTOMATIC_LANGUAGE_DETECTION", &Env.AutomaticLanguageDetection, false)
 }
 
+// telegram upload limit: 50 MB on official bot api, 2000 MB on local one
+func defaultMaxFileSize(botAPIURL string) int64 {
+	if strings.TrimSuffix(botAPIURL, "/") == gotgbot.DefaultAPIURL {
+		return 50 * 1024 * 1024
+	}
+	return 2000 * 1024 * 1024
+}
+
 func GetDefaultConfig() *EnvConfig {
 	return &EnvConfig{
 		DBHost: "db",
@@ -56,7 +66,7 @@ func GetDefaultConfig() *EnvConfig {
 		DownloadsDirectory: "downloads",
 
 		MaxDuration: time.Hour,
-		MaxFileSize: 1000 * 1024 * 1024, // 1GB
+		MaxFileSize: defaultMaxFileSize(gotgbot.DefaultAPIURL),
 		RepoURL:     "https://github.com/govdbot/govd",
 		LogLevel:    zap.InfoLevel,
 		Caching:     true,

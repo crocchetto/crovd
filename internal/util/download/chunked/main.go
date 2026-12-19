@@ -115,6 +115,10 @@ func New(
 	return nil, fmt.Errorf("content length not available or server does not support ranged requests")
 }
 
+func (cd *ChunkedDownloader) Size() int64 {
+	return cd.totalSize
+}
+
 func (cd *ChunkedDownloader) Download(
 	ctx *models.ExtractorContext,
 	writer io.Writer,

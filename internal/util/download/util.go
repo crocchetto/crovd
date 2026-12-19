@@ -1,12 +1,14 @@
 package download
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 
 	"github.com/govdbot/govd/internal/config"
 	"github.com/govdbot/govd/internal/logger"
 	"github.com/govdbot/govd/internal/models"
+	"github.com/govdbot/govd/internal/util"
 )
 
 func defaultSettings() *models.DownloadSettings {
@@ -53,4 +55,28 @@ func EnsureDownloadDir() {
 // constructs the full file path for a given file name
 func ToPath(fileName string) string {
 	return filepath.Join(config.Env.DownloadsDirectory, fileName)
+}
+
+// copies src into dst, stops past the max file size
+func copyWithLimit(dst io.Writer, src io.Reader) error {
+	n, err := io.Copy(dst, io.LimitReader(src, config.Env.MaxFileSize+1))
+	if err != nil {
+		return err
+	}
+	if util.ExceedsMaxFileSize(n) {
+		return util.ErrFileTooLarge
+	}
+	return nil
+}
+
+// reads src, stops past the max file size
+func readAllWithLimit(src io.Reader) ([]byte, error) {
+	data, err := io.ReadAll(io.LimitReader(src, config.Env.MaxFileSize+1))
+	if err != nil {
+		return nil, err
+	}
+	if util.ExceedsMaxFileSize(int64(len(data))) {
+		return nil, util.ErrFileTooLarge
+	}
+	return data, nil
 }
