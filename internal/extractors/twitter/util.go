@@ -1,11 +1,13 @@
 package twitter
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -199,4 +201,113 @@ func jsToString36(value float64) string {
 		}
 	}
 	return sb.String()
+}
+
+func syndicationSignature(tweetID string) [][2]string {
+	id, err := strconv.ParseFloat(tweetID, 64)
+	if err != nil {
+		return nil
+	}
+	seed := int32(9)
+	for _, c := range []byte(tweetID) {
+		seed = imul(seed^int32(c), 387420489)
+	}
+	seed ^= int32(uint32(seed) >> 9)
+
+	state := float64(seed)
+	random := func() float64 {
+		state += 0x6d2b79f5
+		h := imul(jsInt32(state)^int32(jsUint32(state)>>15), jsInt32(state)|1)
+		h ^= jsInt32(float64(h) + float64(imul(h^int32(uint32(h)>>7), h|61)))
+		return float64(uint32(h^int32(uint32(h)>>14))) / (1 << 32)
+	}
+	randomByte := func() float64 {
+		return math.Floor(random() * 256)
+	}
+	between := func(lo, hi float64) float64 {
+		v, _ := strconv.ParseFloat(strconv.FormatFloat(float64(randomByte()*(hi-lo))/255+lo, 'f', 2, 64), 64)
+		return v
+	}
+
+	var params [][2]string
+	for i := 0; float64(i) < between(4, 10); i++ {
+		name := jsToString36(random())
+		name = name[min(2, len(name)):min(8, len(name))]
+		digits := jsNumberString(float64(id * randomByte()))
+		if n := int(between(7, 15)); n < len(digits) {
+			digits = digits[len(digits)-n:]
+		}
+		digits, _, _ = strings.Cut(digits, "e")
+		if digits == "" {
+			digits = "-1"
+		}
+		reversed := []byte(digits)
+		slices.Reverse(reversed)
+		value := math.NaN()
+		if r := strings.ReplaceAll(string(reversed), "0", ""); r == "" {
+			value = 0
+		} else if n, err := strconv.ParseFloat(r, 64); err == nil {
+			value = n
+		}
+		encoded := "NaN"
+		if !math.IsNaN(value) {
+			encoded = strings.Replace(jsToString36(float64(value*math.Pi)), ".", "8", 1)
+		}
+		params = setParam(params, name, encoded)
+	}
+	return jsKeyOrder(params)
+}
+
+// like assigning to a js object
+func setParam(params [][2]string, name, value string) [][2]string {
+	for i := range params {
+		if params[i][0] == name {
+			params[i][1] = value
+			return params
+		}
+	}
+	return append(params, [2]string{name, value})
+}
+
+// js objects list integer-like keys first, in ascending order
+func jsKeyOrder(params [][2]string) [][2]string {
+	index := func(k string) (uint64, bool) {
+		n, err := strconv.ParseUint(k, 10, 32)
+		return n, err == nil && n < math.MaxUint32 && strconv.FormatUint(n, 10) == k
+	}
+	slices.SortStableFunc(params, func(a, b [2]string) int {
+		na, ia := index(a[0])
+		nb, ib := index(b[0])
+		switch {
+		case ia && ib:
+			return cmp.Compare(na, nb)
+		case ia:
+			return -1
+		case ib:
+			return 1
+		}
+		return 0
+	})
+	return params
+}
+
+func imul(a, b int32) int32 {
+	return int32(uint32(a) * uint32(b))
+}
+
+// ToUint32/ToInt32 of a js number
+func jsUint32(v float64) uint32 {
+	return uint32(int64(math.Trunc(math.Mod(v, 1<<32))))
+}
+
+func jsInt32(v float64) int32 {
+	return int32(jsUint32(v))
+}
+
+// Number#toString of a non negative js number
+func jsNumberString(v float64) string {
+	if v >= 1e21 {
+		return strconv.FormatFloat(v, 'e', -1, 64)
+	}
+	return strconv.FormatFloat(v, 'f', -1, 64)
 }

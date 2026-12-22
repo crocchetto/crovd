@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
+	"strings"
 
 	"github.com/govdbot/govd/internal/database"
 	"github.com/govdbot/govd/internal/models"
@@ -26,6 +28,7 @@ const (
 
 var syndicationHeaders = map[string]string{
 	"User-Agent": "Googlebot",
+	"Origin":     "https://platform.twitter.com",
 }
 
 var ShortExtractor = &models.Extractor{
@@ -228,14 +231,18 @@ func GetTweetAPI(ctx *models.ExtractorContext) (*Tweet, error) {
 
 // sensitive tweets are tombstones
 func GetSyndicationTweet(ctx *models.ExtractorContext) (*SyndicationTweet, error) {
-	query := url.Values{
-		"id":    {ctx.ContentID},
-		"token": {SyndicationToken(ctx.ContentID)},
-		"lang":  {"en"},
+	params := slices.Concat([][2]string{
+		{"id", ctx.ContentID},
+		{"lang", "en"},
+		{"token", SyndicationToken(ctx.ContentID)},
+	}, syndicationSignature(ctx.ContentID))
+	query := make([]string, 0, len(params))
+	for _, p := range params {
+		query = append(query, url.QueryEscape(p[0])+"="+url.QueryEscape(p[1]))
 	}
 	resp, err := ctx.Fetch(
 		http.MethodGet,
-		syndicationEndpoint+"?"+query.Encode(),
+		syndicationEndpoint+"?"+strings.Join(query, "&"),
 		&networking.RequestParams{
 			Headers: syndicationHeaders,
 		},
