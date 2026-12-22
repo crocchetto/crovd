@@ -29,6 +29,11 @@ func loadFromConfig() {
 	if err := yaml.Unmarshal(data, &rawConfig); err != nil {
 		logger.L.Fatalf("failed parsing config file: %v", err)
 	}
+	for id, cfg := range rawConfig {
+		if cfg == nil {
+			rawConfig[id] = &ExtractorConfig{}
+		}
+	}
 	maps.Copy(extractorConfigs, rawConfig)
 
 	validateConfig()
