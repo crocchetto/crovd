@@ -2,9 +2,11 @@ package m3u8
 
 import (
 	"fmt"
+	"runtime/debug"
 	"sync"
 
 	"github.com/govdbot/govd/internal/database"
+	"github.com/govdbot/govd/internal/logger"
 	"github.com/govdbot/govd/internal/models"
 	"github.com/govdbot/govd/internal/util"
 	"github.com/grafov/m3u8"
@@ -27,6 +29,11 @@ func (p *M3U8Parser) processVariants(variants []*m3u8.Variant) ([]*models.MediaF
 			defer wg.Done()
 			semaphore <- struct{}{}
 			defer func() { <-semaphore }()
+			defer func() {
+				if r := recover(); r != nil {
+					logger.L.Errorf("panic while parsing variant %s: %v\n%s", v.URI, r, debug.Stack())
+				}
+			}()
 			p.parseVariant(results, v)
 		}(variant)
 	}

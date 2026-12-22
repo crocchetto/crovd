@@ -83,6 +83,11 @@ func (sd *SegmentedDownloader) Download(
 			defer sd.wg.Done()
 			semaphore <- struct{}{}        // acquire
 			defer func() { <-semaphore }() // release
+			defer func() {
+				if r := recover(); r != nil {
+					segmentsCh <- &Segment{index: index, err: fmt.Errorf("panic while downloading segment %d: %v", index, r)}
+				}
+			}()
 			sd.downloadSegment(
 				ctx, index,
 				sd.segments[index],

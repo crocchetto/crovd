@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"runtime/debug"
 	"sync"
 
 	"github.com/govdbot/govd/internal/database"
@@ -28,6 +29,15 @@ func downloadMediaFormats(
 			defer wg.Done()
 			semaphore <- struct{}{}        // acquire
 			defer func() { <-semaphore }() // release
+			defer func() {
+				if r := recover(); r != nil {
+					ctx.Errorf("panic while downloading item %d: %v\n%s", index, r, debug.Stack())
+					formats <- &models.DownloadedFormat{
+						Index: index,
+						Error: fmt.Errorf("panic while downloading: %v", r),
+					}
+				}
+			}()
 			downloadItem(ctx, formats, media.Items[index], index)
 		}(i)
 	}

@@ -135,6 +135,11 @@ func (cd *ChunkedDownloader) Download(
 			defer cd.wg.Done()
 			semaphore <- struct{}{}
 			defer func() { <-semaphore }()
+			defer func() {
+				if r := recover(); r != nil {
+					chunks <- &Chunk{index: index, err: fmt.Errorf("panic while downloading chunk %d: %v", index, r)}
+				}
+			}()
 			cd.downloadChunk(ctx, index, chunks)
 		}(i)
 	}
