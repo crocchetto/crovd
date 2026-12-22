@@ -21,6 +21,7 @@ type Extractor struct {
 	Hidden      bool
 	Redirect    bool
 	Impersonate bool
+	Localized   bool
 
 	GetFunc func(*ExtractorContext) (*ExtractorResponse, error)
 }
@@ -78,7 +79,15 @@ func (e *ExtractorContext) Errorf(format string, args ...interface{}) {
 }
 
 func (e *ExtractorContext) Key() string {
-	return e.Extractor.ID + "/" + e.ContentID
+	return e.Extractor.ID + "/" + e.CacheID()
+}
+
+// content id used for the cache, with the chat language for localized extractors
+func (e *ExtractorContext) CacheID() string {
+	if e.Extractor.Localized && e.Chat != nil {
+		return e.ContentID + "@" + e.Chat.Language
+	}
+	return e.ContentID
 }
 
 func (e *ExtractorContext) SetChat(chat *database.GetOrCreateChatRow) {
@@ -87,7 +96,7 @@ func (e *ExtractorContext) SetChat(chat *database.GetOrCreateChatRow) {
 
 func (e *ExtractorContext) NewMedia() *Media {
 	return &Media{
-		ContentID:   e.ContentID,
+		ContentID:   e.CacheID(),
 		ContentURL:  e.ContentURL,
 		ExtractorID: e.Extractor.ID,
 	}

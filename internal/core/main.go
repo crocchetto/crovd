@@ -108,7 +108,7 @@ func taskFromDatabase(ctx *models.ExtractorContext) (*models.TaskResult, error) 
 		ctx.Context,
 		database.GetMediaByContentIDParams{
 			ExtractorID: ctx.Extractor.ID,
-			ContentID:   ctx.ContentID,
+			ContentID:   ctx.CacheID(),
 		},
 	)
 	if err != nil {

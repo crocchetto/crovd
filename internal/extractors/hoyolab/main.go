@@ -52,7 +52,8 @@ var Extractor = &models.Extractor{
 	URLPattern: regexp.MustCompile(
 		`https?://(?:www\.|m\.)?hoyolab\.com/(?:article|#/article)/(?P<id>\d+)`,
 	),
-	Host: []string{"hoyolab"},
+	Host:      []string{"hoyolab"},
+	Localized: true,
 
 	GetFunc: func(ctx *models.ExtractorContext) (*models.ExtractorResponse, error) {
 		media, err := GetMedia(ctx)

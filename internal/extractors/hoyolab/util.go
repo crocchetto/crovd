@@ -2,6 +2,7 @@ package hoyolab
 
 import (
 	"fmt"
+	"maps"
 	"net/http"
 	"strconv"
 
@@ -22,14 +23,43 @@ var webHeaders = map[string]string{
 	"Referer":         "https://www.hoyolab.com/",
 }
 
+// bot languages supported by hoyolab
+var postLanguages = map[string]string{
+	"de": "de-de",
+	"en": "en-us",
+	"es": "es-es",
+	"fr": "fr-fr",
+	"id": "id-id",
+	"it": "it-it",
+	"ja": "ja-jp",
+	"ko": "ko-kr",
+	"pt": "pt-pt",
+	"ru": "ru-ru",
+	"th": "th-th",
+	"tr": "tr-tr",
+	"vi": "vi-vn",
+	"zh": "zh-cn",
+}
+
+func postLanguage(ctx *models.ExtractorContext) string {
+	if ctx.Chat != nil {
+		if lang, ok := postLanguages[ctx.Chat.Language]; ok {
+			return lang
+		}
+	}
+	return "en-us"
+}
+
 func GetPost(ctx *models.ExtractorContext, postID string) (*PostWrapper, error) {
 	reqURL := fmt.Sprintf("%s?post_id=%s", apiBase, postID)
 
+	headers := maps.Clone(webHeaders)
+	headers["x-rpc-language"] = postLanguage(ctx)
 	resp, err := ctx.Fetch(
 		http.MethodGet,
 		reqURL,
 		&networking.RequestParams{
-			Headers: webHeaders,
+			Headers: headers,
 		},
 	)
 	if err != nil {
