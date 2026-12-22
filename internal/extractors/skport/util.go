@@ -79,7 +79,31 @@ func fetchToken(ctx *models.ExtractorContext) (string, error) {
 	return authResp.Data.Token, nil
 }
 
-func GetItem(ctx *models.ExtractorContext, itemID string) (*Item, error) {
+// bot languages supported by skport
+var itemLanguages = map[string]string{
+	"de": "de_DE",
+	"en": "en",
+	"es": "es_MX",
+	"fr": "fr_FR",
+	"id": "id_ID",
+	"it": "it_IT",
+	"ja": "ja",
+	"ko": "ko",
+	"pt": "pt_BR",
+	"ru": "ru_RU",
+	"th": "th_TH",
+	"vi": "vi_VN",
+	"zh": "zh_Hans",
+}
+
+func itemLanguage(ctx *models.ExtractorContext) string {
+	if ctx.Chat == nil {
+		return ""
+	}
+	return itemLanguages[ctx.Chat.Language]
+}
+
+func GetItem(ctx *models.ExtractorContext, itemID string, language string) (*Item, error) {
 	token, err := fetchToken(ctx)
 	if err != nil {
 		return nil, err
@@ -88,11 +112,15 @@ func GetItem(ctx *models.ExtractorContext, itemID string) (*Item, error) {
 	query := "id=" + itemID
 	ts := fmt.Sprintf("%d", time.Now().Unix())
 
+	headers := buildHeaders("/web/v1/item", query, ts, token)
+	if language != "" {
+		headers["sk-language"] = language
+	}
 	resp, err := ctx.Fetch(
 		http.MethodGet,
 		apiBase+"/web/v1/item?"+query,
 		&networking.RequestParams{
-			Headers: buildHeaders("/web/v1/item", query, ts, token),
+			Headers: headers,
 		},
 	)
 	if err != nil {

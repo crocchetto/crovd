@@ -16,7 +16,8 @@ var Extractor = &models.Extractor{
 	URLPattern: regexp.MustCompile(
 		`https?://(?:www\.)?skport\.com/article\?id=(?P<id>\d+)`,
 	),
-	Host: []string{"skport"},
+	Host:      []string{"skport"},
+	Localized: true,
 
 	GetFunc: func(ctx *models.ExtractorContext) (*models.ExtractorResponse, error) {
 		media, err := GetMedia(ctx)
@@ -33,9 +34,16 @@ var Extractor = &models.Extractor{
 func GetMedia(ctx *models.ExtractorContext) (*models.Media, error) {
 	itemID := ctx.ContentID
 
-	post, err := GetItem(ctx, itemID)
+	language := itemLanguage(ctx)
+	post, err := GetItem(ctx, itemID, language)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get item: %w", err)
+	}
+	if language != "" && len(collectImageURLs(post)) == 0 && extractCaption(post.Caption) == "" {
+		post, err = GetItem(ctx, itemID, "")
+		if err != nil {
+			return nil, fmt.Errorf("failed to get item: %w", err)
+		}
 	}
 
 	media := ctx.NewMedia()
