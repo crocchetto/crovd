@@ -18,6 +18,7 @@ func main() {
 	logger.Init()
 	defer logger.L.Sync()
 
+	localization.Init()
 	config.Load()
 	logger.SetLevel(config.Env.LogLevel)
 
@@ -55,7 +56,6 @@ func main() {
 		}()
 	}
 
-	localization.Init()
 	database.Init()
 	util.CleanupDownloadsJob()
 
