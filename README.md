@@ -37,6 +37,7 @@
 * support for xiaohongshu/rednote, hoyolab, bluesky, bilibili, miyoushe, skport
 * animated GIF/APNG/WEBP are now converted to MP4
 * most extractors work without cookies
+* max file size now works
 * some other fixes ([see more](https://github.com/crocchetto/crovd/wiki))
 * [more to come..?](https://github.com/users/crocchetto/projects/3)
 

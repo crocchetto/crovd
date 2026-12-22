@@ -67,7 +67,7 @@ func GetDefaultConfig() *EnvConfig {
 
 		MaxDuration: time.Hour,
 		MaxFileSize: defaultMaxFileSize(gotgbot.DefaultAPIURL),
-		RepoURL:     "https://github.com/govdbot/govd",
+		RepoURL:     "https://github.com/crocchetto/crovd",
 		LogLevel:    zap.InfoLevel,
 		Caching:     true,
 
